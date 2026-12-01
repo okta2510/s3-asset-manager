@@ -10,6 +10,7 @@ import { UploadDialog } from "@/components/upload-dialog";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { MoveDialog } from "@/components/move-dialog";
 import { CreateBucketDialog } from "@/components/create-bucket-dialog";
+import { ManageBucketsDialog } from "@/components/manage-buckets-dialog";
 import {
   saveCredentials,
   getCredentials,
@@ -517,6 +518,59 @@ export function S3Manager() {
   };
 
   /**
+   * Handles bucket deletion (empty or force delete)
+   * Clears selected bucket and objects if the active bucket was deleted
+   */
+  const handleDeleteBucket = async (bucketName: string, force = false) => {
+    if (!credentials) return;
+    const response = await fetch("/api/s3/buckets", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...credentials,
+        bucketName,
+        force,
+      }),
+    });
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || "Failed to delete bucket");
+    }
+
+    if (selectedBucket === bucketName) {
+      setSelectedBucket(undefined);
+      setObjects([]);
+      setCurrentPrefix("");
+      setCurrentPage(1);
+      setPageHistory([]);
+      setContinuationToken(undefined);
+      const updated = { ...credentials, bucket: undefined };
+      setCredentials(updated);
+      saveCredentials(updated);
+    }
+
+    await fetchBuckets();
+  };
+
+  /**
+   * Fetches object count and total size stats for a bucket
+   */
+  const handleFetchBucketStats = async (bucketName: string) => {
+    if (!credentials) {
+      throw new Error("Missing credentials");
+    }
+    const response = await fetch(
+      `/api/s3/buckets/stats?${buildCredentialParams()}&bucket=${encodeURIComponent(bucketName)}`
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "Failed to fetch bucket stats");
+    }
+    return data as { objectCount: number; totalSize: number; truncated: boolean };
+  };
+
+  /**
    * Handles disconnect/logout
    * Clears credentials and resets state
    */
@@ -614,6 +668,23 @@ export function S3Manager() {
                     <CreateBucketDialog
                       onCreate={handleCreateBucket}
                       isCreating={isCreatingBucket}
+                    />
+                </div>
+
+                <div className="flex-col flex gap-2">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                    >
+                      Manage
+                    </label>
+
+                    <ManageBucketsDialog
+                      buckets={buckets}
+                      selectedBucket={selectedBucket}
+                      onSelectBucket={handleBucketSelect}
+                      onDeleteBucket={handleDeleteBucket}
+                      onFetchStats={handleFetchBucketStats}
+                      isLoading={isBucketsLoading}
                     />
                 </div>
 

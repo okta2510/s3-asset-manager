@@ -3,6 +3,9 @@ import {
   ListBucketsCommand,
   CreateBucketCommand,
   DeleteBucketCommand,
+  ListObjectsV2Command,
+  DeleteObjectsCommand,
+  type ListObjectsV2CommandOutput,
 } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 
@@ -141,13 +144,22 @@ export async function POST(request: Request) {
 
 /**
  * DELETE /api/s3/buckets
- * Deletes a bucket (must be empty)
- * Request body should contain: credentials and bucketName
+ * Deletes a bucket (must be empty unless force=true)
+ * Request body should contain: credentials, bucketName, and optional force flag
  */
 export async function DELETE(request: Request) {
+  let force = false;
   try {
     const body = await request.json();
-    const { endpoint, region, accessKeyId, secretAccessKey, bucketName } = body;
+    const {
+      endpoint,
+      region,
+      accessKeyId,
+      secretAccessKey,
+      bucketName,
+      force: forceFlag,
+    } = body;
+    force = Boolean(forceFlag);
 
     // Validate required fields
     if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
@@ -171,7 +183,40 @@ export async function DELETE(request: Request) {
       secretAccessKey,
     });
 
-    // Delete the bucket (must be empty)
+    if (force) {
+      let continuationToken: string | undefined = undefined;
+      do {
+        const listResponse: ListObjectsV2CommandOutput = await client.send(
+          new ListObjectsV2Command({
+            Bucket: bucketName,
+            ContinuationToken: continuationToken,
+          })
+        );
+
+        const objectsToDelete =
+          listResponse.Contents?.map((obj) => ({ Key: obj.Key! })).filter(
+            (item) => Boolean(item.Key)
+          ) || [];
+
+        if (objectsToDelete.length > 0) {
+          for (let i = 0; i < objectsToDelete.length; i += 1000) {
+            const batch = objectsToDelete.slice(i, i + 1000);
+            await client.send(
+              new DeleteObjectsCommand({
+                Bucket: bucketName,
+                Delete: { Objects: batch, Quiet: true },
+              })
+            );
+          }
+        }
+
+        continuationToken = listResponse.IsTruncated
+          ? listResponse.NextContinuationToken
+          : undefined;
+      } while (continuationToken);
+    }
+
+    // Delete the bucket
     const command = new DeleteBucketCommand({
       Bucket: bucketName,
     });
@@ -184,6 +229,17 @@ export async function DELETE(request: Request) {
     });
   } catch (error) {
     console.error("Error deleting bucket:", error);
+    const errName = error instanceof Error ? error.name : "";
+    const errMessage = error instanceof Error ? error.message : "";
+    if (!force && (errName === "BucketNotEmpty" || /not empty/i.test(errMessage))) {
+      return NextResponse.json(
+        {
+          error:
+            'Bucket is not empty. Enable "Force delete" to remove all objects first.',
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       {
         error:
