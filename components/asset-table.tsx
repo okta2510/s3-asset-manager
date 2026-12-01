@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { S3Object } from "@/lib/types";
+import { MarkdownPreview } from "@/components/markdown-preview";
 import {
   ChevronLeft,
   ChevronRight,
@@ -71,6 +72,8 @@ interface AssetTableProps {
   onRename?: (oldKey: string, newKey: string) => Promise<void>;
   /** Callback when user requests to move an object */
   onMove?: (key: string) => void;
+  /** Callback when user requests to edit a Markdown object */
+  onEditMarkdown?: (key: string) => void;
   /** Callback when user changes sort field/direction */
   onSortChange?: (sort: { field: SortField; dir: SortDir }) => void;
   /** Whether recursive global search across subfolders is active */
@@ -161,6 +164,11 @@ function isTextExtension(key: string): boolean {
   return ["txt", "md"].includes(ext || "");
 }
 
+function isMarkdownExtension(key: string): boolean {
+  const ext = key.split(".").pop()?.toLowerCase();
+  return ext === "md";
+}
+
 function isDocumentExtension(key: string): boolean {
   const ext = key.split(".").pop()?.toLowerCase();
   return ["doc", "docx", "xls", "xlsx", "ppt", "pptx"].includes(ext || "");
@@ -201,6 +209,7 @@ export function AssetTable({
   onPreview,
   onRename,
   onMove,
+  onEditMarkdown,
   onSortChange,
   isGlobalSearch = false,
   onGlobalSearchChange,
@@ -219,9 +228,13 @@ export function AssetTable({
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [mediaPreview, setMediaPreview] = useState<{
+    key: string;
     url: string;
     name: string;
     kind: PreviewKind;
+    isMarkdown?: boolean;
+    markdownContent?: string | null;
+    markdownLoading?: boolean;
   } | null>(null);
   const sortOption: SortOption = (() => {
     if (sortField === "name") return sortDir === "asc" ? "name-asc" : "name-desc";
@@ -386,11 +399,34 @@ export function AssetTable({
 
     try {
       const url = await onPreview(obj.key);
+      const isMd = isMarkdownExtension(obj.key);
       setMediaPreview({
+        key: obj.key,
         url,
         name: getDisplayName(obj.key, currentPrefix),
         kind,
+        isMarkdown: isMd,
+        markdownLoading: isMd,
       });
+
+      if (isMd) {
+        try {
+          const res = await fetch(`${url}?t=${Date.now()}`);
+          if (!res.ok) throw new Error("Failed to fetch markdown");
+          const text = await res.text();
+          setMediaPreview((prev) =>
+            prev && prev.key === obj.key
+              ? { ...prev, markdownContent: text, markdownLoading: false }
+              : prev
+          );
+        } catch {
+          setMediaPreview((prev) =>
+            prev && prev.key === obj.key
+              ? { ...prev, markdownContent: null, markdownLoading: false }
+              : prev
+          );
+        }
+      }
     } catch {
       showToast("Failed to open preview.", true);
     }
@@ -1121,12 +1157,34 @@ export function AssetTable({
                 />
               )}
               {(mediaPreview.kind === "pdf" || mediaPreview.kind === "text") && (
-                <iframe
-                  src={mediaPreview.url}
-                  title={mediaPreview.name}
-                  className="h-[60vh] w-full bg-white text-black p-2"
-                  sandbox="allow-scripts allow-same-origin"
-                />
+                mediaPreview.isMarkdown ? (
+                  mediaPreview.markdownLoading ? (
+                    <div className="flex h-[50vh] items-center justify-center bg-background">
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                      <span className="ml-2 text-sm text-muted-foreground">
+                        Loading Markdown preview...
+                      </span>
+                    </div>
+                  ) : typeof mediaPreview.markdownContent === "string" ? (
+                    <div className="min-h-[40vh] bg-background p-6">
+                      <MarkdownPreview content={mediaPreview.markdownContent} />
+                    </div>
+                  ) : (
+                    <iframe
+                      src={mediaPreview.url}
+                      title={mediaPreview.name}
+                      className="h-[60vh] w-full bg-white text-black p-2"
+                      sandbox="allow-scripts allow-same-origin"
+                    />
+                  )
+                ) : (
+                  <iframe
+                    src={mediaPreview.url}
+                    title={mediaPreview.name}
+                    className="h-[60vh] w-full bg-white text-black p-2"
+                    sandbox="allow-scripts allow-same-origin"
+                  />
+                )
               )}
               {mediaPreview.kind === "video" && (
                 <video
@@ -1144,19 +1202,36 @@ export function AssetTable({
           )}
 
           <DialogFooter className="flex items-center justify-between sm:justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                navigator.clipboard
-                  .writeText(mediaPreview?.url || "")
-                  .then(() => showToast("URL copied to clipboard!"))
-                  .catch(() => showToast("Failed to copy URL.", true));
-              }}
-            >
-              Copy URL
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard
+                    .writeText(mediaPreview?.url || "")
+                    .then(() => showToast("URL copied to clipboard!"))
+                    .catch(() => showToast("Failed to copy URL.", true));
+                }}
+              >
+                Copy URL
+              </Button>
+              {mediaPreview?.isMarkdown && onEditMarkdown && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const targetKey = mediaPreview.key;
+                    setMediaPreview(null);
+                    onEditMarkdown(targetKey);
+                  }}
+                >
+                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                  Edit Markdown
+                </Button>
+              )}
+            </div>
             <DialogClose asChild>
               <Button type="button" variant="default">
                 Close

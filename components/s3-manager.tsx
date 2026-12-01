@@ -11,13 +11,14 @@ import { DeleteDialog } from "@/components/delete-dialog";
 import { MoveDialog } from "@/components/move-dialog";
 import { CreateBucketDialog } from "@/components/create-bucket-dialog";
 import { ManageBucketsDialog } from "@/components/manage-buckets-dialog";
+import { MarkdownEditorDialog } from "@/components/markdown-editor-dialog";
 import {
   saveCredentials,
   getCredentials,
   clearCredentials,
 } from "@/lib/s3-storage";
 import type { S3Credentials, Bucket, S3Object } from "@/lib/types";
-import { LogOut, RefreshCw, Settings, FolderPlus } from "lucide-react";
+import { LogOut, RefreshCw, Settings, FolderPlus, FilePlus2 } from "lucide-react";
 
 /**
  * S3Manager Component
@@ -62,6 +63,12 @@ export function S3Manager() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [moveTarget, setMoveTarget] = useState<string | null>(null);
   const [isMoving, setIsMoving] = useState(false);
+  const [markdownEditor, setMarkdownEditor] = useState<{
+    open: boolean;
+    mode: "create" | "edit";
+    key?: string;
+    content?: string;
+  }>({ open: false, mode: "create" });
   const [isCreatingBucket, setIsCreatingBucket] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [perPage, setPerPage] = useState(10);
@@ -553,6 +560,43 @@ export function S3Manager() {
   };
 
   /**
+   * Saves a created or edited Markdown file to S3
+   */
+  const handleSaveMarkdown = async (key: string, content: string) => {
+    const fileName = key.split("/").pop() || "document.md";
+    const file = new File([content], fileName, { type: "text/markdown" });
+    await handleUpload([{ file, key }]);
+  };
+
+  /**
+   * Loads an existing Markdown file's contents and opens the Markdown editor
+   */
+  const handleEditMarkdown = async (key: string) => {
+    if (!selectedBucket) return;
+    try {
+      const url = getPublicUrl(selectedBucket, key);
+      const response = await fetch(`${url}?t=${Date.now()}`);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch file (${response.status})`);
+      }
+      const text = await response.text();
+      setMarkdownEditor({
+        open: true,
+        mode: "edit",
+        key,
+        content: text,
+      });
+    } catch (error) {
+      console.error("Failed to load markdown for editing:", error);
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Failed to load markdown file for editing"
+      );
+    }
+  };
+
+  /**
    * Handles new bucket creation
    * @param bucketName - Name for new bucket
    */
@@ -809,6 +853,21 @@ export function S3Manager() {
                       <FolderPlus className="mr-2 h-4 w-4" />
                       New Folder
                     </Button>
+                    {/* Create Markdown File Button */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setMarkdownEditor({
+                          open: true,
+                          mode: "create",
+                        })
+                      }
+                      disabled={isUploading || isObjectsLoading}
+                    >
+                      <FilePlus2 className="mr-2 h-4 w-4" />
+                      New Markdown
+                    </Button>
                     <UploadDialog
                       currentPrefix={currentPrefix}
                       onUpload={handleUpload}
@@ -828,6 +887,7 @@ export function S3Manager() {
                   onPreview={handlePreview}
                   onRename={handleRename}
                   onMove={(key) => setMoveTarget(key)}
+                  onEditMarkdown={handleEditMarkdown}
                   onSortChange={handleSortChange}
                   isGlobalSearch={isGlobalSearch}
                   onGlobalSearchChange={handleGlobalSearchChange}
@@ -880,6 +940,20 @@ export function S3Manager() {
           }
         }}
         isMoving={isMoving}
+      />
+
+      {/* Markdown creator / editor dialog */}
+      <MarkdownEditorDialog
+        open={markdownEditor.open}
+        onOpenChange={(open) =>
+          setMarkdownEditor((prev) => ({ ...prev, open }))
+        }
+        currentPrefix={currentPrefix}
+        mode={markdownEditor.mode}
+        initialKey={markdownEditor.key}
+        initialContent={markdownEditor.content}
+        onSave={handleSaveMarkdown}
+        isSaving={isUploading}
       />
     </div>
   );
