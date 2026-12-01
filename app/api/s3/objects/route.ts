@@ -6,6 +6,7 @@ import {
   GetObjectCommand,
   PutObjectCommand,
   CopyObjectCommand,
+  type ListObjectsV2CommandOutput,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
@@ -49,10 +50,12 @@ export async function GET(request: Request) {
     const secretAccessKey = searchParams.get("secretAccessKey");
     const bucket = searchParams.get("bucket");
 
-    // Pagination parameters
+    // Pagination & search parameters
     const prefix = searchParams.get("prefix") || "";
     const continuationToken = searchParams.get("continuationToken") || undefined;
     const maxKeys = Number.parseInt(searchParams.get("maxKeys") || "20", 10);
+    const recursive = searchParams.get("recursive") === "true";
+    const search = (searchParams.get("search") || "").trim().toLowerCase();
 
     // Validate required fields
     if (!endpoint || !region || !accessKeyId || !secretAccessKey || !bucket) {
@@ -68,6 +71,69 @@ export async function GET(request: Request) {
       accessKeyId,
       secretAccessKey,
     });
+
+    if (recursive) {
+      const MAX_SEARCH_SCAN = 5000;
+      let scanned = 0;
+      let token: string | undefined = undefined;
+      let truncated = false;
+      const matchedObjects: {
+        key: string;
+        lastModified: Date | undefined;
+        size: number;
+        etag: string | undefined;
+        storageClass: string | undefined;
+        isFolder: boolean;
+      }[] = [];
+
+      do {
+        const remaining = MAX_SEARCH_SCAN - scanned;
+        const listRes: ListObjectsV2CommandOutput = await client.send(
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: prefix,
+            MaxKeys: Math.min(1000, remaining),
+            ContinuationToken: token,
+          })
+        );
+
+        const contents = listRes.Contents ?? [];
+        scanned += contents.length;
+
+        for (const obj of contents) {
+          const key = obj.Key || "";
+          if (!key || key.endsWith("/")) continue;
+          if (search && !key.toLowerCase().includes(search)) continue;
+
+          matchedObjects.push({
+            key,
+            lastModified: obj.LastModified,
+            size: obj.Size || 0,
+            etag: obj.ETag,
+            storageClass: obj.StorageClass,
+            isFolder: false,
+          });
+        }
+
+        if (listRes.IsTruncated && listRes.NextContinuationToken) {
+          if (scanned >= MAX_SEARCH_SCAN) {
+            truncated = true;
+            break;
+          }
+          token = listRes.NextContinuationToken;
+        } else {
+          token = undefined;
+        }
+      } while (token);
+
+      return NextResponse.json({
+        objects: matchedObjects,
+        nextContinuationToken: undefined,
+        isTruncated: truncated,
+        prefix,
+        keyCount: matchedObjects.length,
+      });
+    }
 
     /**
      * ListObjectsV2Command with pagination support

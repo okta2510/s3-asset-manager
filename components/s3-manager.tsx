@@ -46,6 +46,14 @@ export function S3Manager() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageHistory, setPageHistory] = useState<string[]>([]);
 
+  // Global recursive search state
+  const [isGlobalSearch, setIsGlobalSearch] = useState(false);
+  const [globalSearchResults, setGlobalSearchResults] = useState<
+    (S3Object & { isFolder?: boolean })[]
+  >([]);
+  const [isGlobalSearchTruncated, setIsGlobalSearchTruncated] = useState(false);
+  const [isGlobalSearching, setIsGlobalSearching] = useState(false);
+
   // CRUD operation states
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -244,6 +252,9 @@ export function S3Manager() {
    * @param bucketName - Selected bucket name
    */
   const handleBucketSelect = (bucketName: string) => {
+    setIsGlobalSearch(false);
+    setGlobalSearchResults([]);
+    setIsGlobalSearchTruncated(false);
     setSelectedBucket(bucketName);
     if (credentials) {
       const updated = { ...credentials, bucket: bucketName };
@@ -258,10 +269,63 @@ export function S3Manager() {
    * @param prefix - New folder prefix
    */
   const handleNavigate = (prefix: string) => {
+    setIsGlobalSearch(false);
+    setGlobalSearchResults([]);
+    setIsGlobalSearchTruncated(false);
     setCurrentPage(1);
     setPageHistory([]);
     fetchObjects(prefix, undefined, false);
   };
+
+  /**
+   * Executes recursive global search across subfolders in the active bucket
+   */
+  const handleGlobalSearch = useCallback(
+    async (query: string) => {
+      if (!credentials || !selectedBucket) return;
+      setIsGlobalSearching(true);
+      try {
+        const params = new URLSearchParams({
+          ...Object.fromEntries(new URLSearchParams(buildCredentialParams())),
+          bucket: selectedBucket,
+          prefix: currentPrefix,
+          recursive: "true",
+          search: query.trim(),
+        });
+
+        const response = await fetch(`/api/s3/objects?${params.toString()}`);
+        const data = await response.json();
+
+        if (data.objects) {
+          const enrichedObjects = data.objects.map((obj: S3Object & { isFolder?: boolean }) => {
+            if (!obj.isFolder) {
+              const previewUrl = getPublicUrl(selectedBucket, obj.key);
+              return { ...obj, previewUrl, imgUrl: previewUrl };
+            }
+            return { ...obj, previewUrl: null, imgUrl: null };
+          });
+          setGlobalSearchResults(enrichedObjects);
+          setIsGlobalSearchTruncated(Boolean(data.isTruncated));
+        }
+      } catch (error) {
+        console.error("Failed to execute global search:", error);
+      } finally {
+        setIsGlobalSearching(false);
+      }
+    },
+    [credentials, selectedBucket, currentPrefix, buildCredentialParams]
+  );
+
+  const handleGlobalSearchChange = useCallback(
+    (enabled: boolean) => {
+      setIsGlobalSearch(enabled);
+      if (!enabled) {
+        setGlobalSearchResults([]);
+        setIsGlobalSearchTruncated(false);
+      }
+    },
+    []
+  );
 
   const handleSortChange = useCallback(() => {
     setCurrentPage(1);
@@ -756,7 +820,7 @@ export function S3Manager() {
               </CardHeader>
               <CardContent>
                 <AssetTable
-                  objects={objects}
+                  objects={isGlobalSearch ? globalSearchResults : objects}
                   currentPrefix={currentPrefix}
                   onNavigate={handleNavigate}
                   onDelete={(key) => setDeleteTarget(key)}
@@ -765,14 +829,18 @@ export function S3Manager() {
                   onRename={handleRename}
                   onMove={(key) => setMoveTarget(key)}
                   onSortChange={handleSortChange}
-                  isLoading={isObjectsLoading}
+                  isGlobalSearch={isGlobalSearch}
+                  onGlobalSearchChange={handleGlobalSearchChange}
+                  onGlobalSearch={handleGlobalSearch}
+                  isGlobalSearchTruncated={isGlobalSearchTruncated}
+                  isLoading={isGlobalSearch ? isGlobalSearching : isObjectsLoading}
                   pagination={{
-                    hasMore,
+                    hasMore: isGlobalSearch ? false : hasMore,
                     continuationToken,
                     onLoadMore: handleLoadMore,
                     onPrevious: handlePreviousPage,
-                    canGoPrevious: currentPage > 1,
-                    currentPage,
+                    canGoPrevious: isGlobalSearch ? false : currentPage > 1,
+                    currentPage: isGlobalSearch ? 1 : currentPage,
                     perPage,
                     onPerPage: handlePerPageChange
                   }}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -41,13 +41,15 @@ import {
   ArrowUpDown,
   LayoutGrid,
   LayoutList,
+  Globe,
 } from "lucide-react";
 
 type SortField = "name" | "size" | "lastModified" | "type";
 type SortDir = "asc" | "desc";
 type ViewMode = "list" | "grid";
 type SortOption = "name-asc" | "name-desc" | "size" | "type" | "last-modified";
-type PreviewKind = "image" | "pdf" | "video" | "audio" | "text";
+type PreviewKind = "image" | "pdf" | "video" | "audio" | "text" | "document";
+type FileTypeFilter = "all" | "image" | "video" | "audio" | "docs" | "folder";
 
 /**
  * Props for the AssetTable component
@@ -71,6 +73,14 @@ interface AssetTableProps {
   onMove?: (key: string) => void;
   /** Callback when user changes sort field/direction */
   onSortChange?: (sort: { field: SortField; dir: SortDir }) => void;
+  /** Whether recursive global search across subfolders is active */
+  isGlobalSearch?: boolean;
+  /** Callback when global search mode is toggled */
+  onGlobalSearchChange?: (enabled: boolean) => void;
+  /** Callback to execute recursive global search */
+  onGlobalSearch?: (query: string) => void;
+  /** Whether global search results hit the scan limit */
+  isGlobalSearchTruncated?: boolean;
   /** Whether data is currently loading */
   isLoading?: boolean;
   /** Pagination state */
@@ -192,6 +202,10 @@ export function AssetTable({
   onRename,
   onMove,
   onSortChange,
+  isGlobalSearch = false,
+  onGlobalSearchChange,
+  onGlobalSearch,
+  isGlobalSearchTruncated = false,
   isLoading = false,
   pagination,
 }: AssetTableProps) {
@@ -200,6 +214,7 @@ export function AssetTable({
   const [isSubmittingRename, setIsSubmittingRename] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<FileTypeFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [sortField, setSortField] = useState<SortField>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -216,13 +231,40 @@ export function AssetTable({
     return "name-asc";
   })();
 
-  const filteredObjects = searchQuery.trim()
-    ? objects.filter((obj) =>
-        getDisplayName(obj.key, currentPrefix)
-          .toLowerCase()
-          .includes(searchQuery.trim().toLowerCase())
-      )
-    : objects;
+  useEffect(() => {
+    if (!isGlobalSearch || !onGlobalSearch) return;
+    const timer = setTimeout(() => {
+      onGlobalSearch(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, isGlobalSearch, onGlobalSearch]);
+
+  const matchesTypeFilter = (obj: (typeof objects)[number]): boolean => {
+    if (typeFilter === "all") return true;
+    if (typeFilter === "folder") return Boolean(obj.isFolder);
+    if (obj.isFolder) return false;
+    if (typeFilter === "image") return isImageExtension(obj.key);
+    if (typeFilter === "video") return isVideoExtension(obj.key);
+    if (typeFilter === "audio") return isAudioExtension(obj.key);
+    if (typeFilter === "docs") {
+      return (
+        isPdfExtension(obj.key) ||
+        isTextExtension(obj.key) ||
+        isDocumentExtension(obj.key)
+      );
+    }
+    return true;
+  };
+
+  const filteredObjects = objects.filter((obj) => {
+    if (!matchesTypeFilter(obj)) return false;
+    if (!isGlobalSearch && searchQuery.trim()) {
+      return getDisplayName(obj.key, currentPrefix)
+        .toLowerCase()
+        .includes(searchQuery.trim().toLowerCase());
+    }
+    return true;
+  });
 
   /**
    * Applies the active sort to the filtered list.
@@ -423,14 +465,23 @@ export function AssetTable({
   return (
     <div className="flex flex-col gap-4">
       {/* Search + view toggle bar */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[200px] flex-1">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by file name…"
-            className="pl-8 h-9"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && isGlobalSearch && onGlobalSearch) {
+                onGlobalSearch(searchQuery);
+              }
+            }}
+            placeholder={
+              isGlobalSearch
+                ? "Search across all subfolders…"
+                : "Search by file name…"
+            }
+            className="h-9 pl-8"
           />
           {searchQuery && (
             <button
@@ -443,6 +494,20 @@ export function AssetTable({
             </button>
           )}
         </div>
+
+        {onGlobalSearchChange && (
+          <Button
+            type="button"
+            variant={isGlobalSearch ? "default" : "outline"}
+            size="sm"
+            className="h-9 shrink-0"
+            onClick={() => onGlobalSearchChange(!isGlobalSearch)}
+            title="Toggle recursive search across all subfolders"
+          >
+            <Globe className="mr-1.5 h-4 w-4" />
+            All subfolders
+          </Button>
+        )}
 
         <select
           value={sortOption}
@@ -482,6 +547,40 @@ export function AssetTable({
             <span className="sr-only">Grid view</span>
           </Button>
         </div>
+      </div>
+
+      {/* File type filter chips */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by file type">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "image", label: "Images" },
+              { id: "video", label: "Videos" },
+              { id: "audio", label: "Audio" },
+              { id: "docs", label: "Docs" },
+              { id: "folder", label: "Folders" },
+            ] as { id: FileTypeFilter; label: string }[]
+          ).map((chip) => (
+            <Button
+              key={chip.id}
+              type="button"
+              variant={typeFilter === chip.id ? "default" : "outline"}
+              size="xs"
+              className="h-7 rounded-full px-3 text-xs"
+              onClick={() => setTypeFilter(chip.id)}
+            >
+              {chip.label}
+            </Button>
+          ))}
+        </div>
+        {isGlobalSearch && (
+          <span className="text-xs text-muted-foreground">
+            {isGlobalSearchTruncated
+              ? "Showing matches from the first 5,000 objects"
+              : "Searching all subfolders"}
+          </span>
+        )}
       </div>
 
       {/* Breadcrumb navigation */}
