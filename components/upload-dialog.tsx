@@ -15,9 +15,15 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Upload, X } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { UPLOAD_ACCEPT, validateUploadFile } from "@/lib/upload-rules";
+import {
+  isConvertibleImage,
+  compressAndConvertToWebp,
+  replaceExtensionWithWebp,
+} from "@/lib/image-compression";
 
 /**
  * Props for the UploadDialog component
@@ -50,10 +56,16 @@ export function UploadDialog({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   // Custom key name (defaults to file name)
   const [customKey, setCustomKey] = useState("");
+  // Compress & convert raster images to WebP (enabled by default)
+  const [convertToWebp, setConvertToWebp] = useState(true);
+  // Processing state while compressing/converting images
+  const [isProcessing, setIsProcessing] = useState(false);
   // Error message state
   const [error, setError] = useState("");
   // Reference to hidden file input
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const hasConvertibleImages = selectedFiles.some(isConvertibleImage);
 
   /**
    * Handles file selection from input
@@ -100,21 +112,46 @@ export function UploadDialog({
     }
 
     try {
-      const uploads = selectedFiles.map((file, index) => ({
-        file,
-        key:
-          currentPrefix +
-          (selectedFiles.length === 1 && index === 0
+      setIsProcessing(true);
+      const processedFiles = await Promise.all(
+        selectedFiles.map(async (file) => {
+          if (convertToWebp && isConvertibleImage(file)) {
+            return compressAndConvertToWebp(file);
+          }
+          return file;
+        })
+      );
+      setIsProcessing(false);
+
+      const uploads = processedFiles.map((file, index) => {
+        let targetName =
+          selectedFiles.length === 1 && index === 0
             ? customKey.trim()
-            : file.name),
-      }));
+            : file.name;
+
+        if (
+          selectedFiles.length === 1 &&
+          index === 0 &&
+          convertToWebp &&
+          isConvertibleImage(selectedFiles[0])
+        ) {
+          targetName = replaceExtensionWithWebp(targetName);
+        }
+
+        return {
+          file,
+          key: currentPrefix + targetName,
+        };
+      });
 
       await onUpload(uploads);
       // Reset form and close dialog on success
       setSelectedFiles([]);
       setCustomKey("");
+      setConvertToWebp(true);
       setOpen(false);
     } catch (err) {
+      setIsProcessing(false);
       setError(err instanceof Error ? err.message : "Upload failed");
     }
   };
@@ -127,6 +164,7 @@ export function UploadDialog({
     if (!isOpen) {
       setSelectedFiles([]);
       setCustomKey("");
+      setConvertToWebp(true);
       setError("");
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
@@ -140,6 +178,7 @@ export function UploadDialog({
   const handleClearFile = () => {
     setSelectedFiles([]);
     setCustomKey("");
+    setConvertToWebp(true);
     setError("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -247,6 +286,29 @@ export function UploadDialog({
             </p>
           )}
 
+          {/* Image WebP compression & conversion option */}
+          {hasConvertibleImages && (
+            <div className="flex items-start gap-2 rounded-md border bg-muted/40 p-3">
+              <Checkbox
+                id="convert-webp"
+                checked={convertToWebp}
+                onCheckedChange={(checked) => setConvertToWebp(checked === true)}
+                disabled={isProcessing || isUploading}
+              />
+              <div className="grid gap-1 leading-none">
+                <label
+                  htmlFor="convert-webp"
+                  className="cursor-pointer text-xs font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                >
+                  Compress &amp; convert images to WebP
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Reduces file size for faster loading (skips SVG &amp; GIF)
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Error display */}
           {error && <p className="text-sm text-destructive">{error}</p>}
 
@@ -267,16 +329,20 @@ export function UploadDialog({
             type="button"
             variant="outline"
             onClick={() => setOpen(false)}
-            disabled={isUploading}
+            disabled={isProcessing || isUploading}
           >
             Cancel
           </Button>
           <Button
             type="button"
             onClick={handleSubmit}
-            disabled={selectedFiles.length === 0 || isUploading}
+            disabled={selectedFiles.length === 0 || isProcessing || isUploading}
           >
-            {isUploading ? "Uploading..." : `Upload${selectedFiles.length > 1 ? ` ${selectedFiles.length} Files` : ""}`}
+            {isProcessing
+              ? "Compressing..."
+              : isUploading
+                ? "Uploading..."
+                : `Upload${selectedFiles.length > 1 ? ` ${selectedFiles.length} Files` : ""}`}
           </Button>
         </DialogFooter>
       </DialogContent>
