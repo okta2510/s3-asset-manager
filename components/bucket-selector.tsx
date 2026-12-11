@@ -38,7 +38,7 @@ export function BucketSelector({
   disabled = false,
 }: BucketSelectorProps) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <label
         htmlFor="bucket-select"
         className="text-sm font-medium text-foreground"
@@ -50,7 +50,7 @@ export function BucketSelector({
         onValueChange={onSelect}
         disabled={disabled || isLoading || buckets.length === 0}
       >
-        <SelectTrigger id="bucket-select" className="w-full max-w-xs">
+        <SelectTrigger id="bucket-select" className="w-48 max-w-full">
           <SelectValue
             placeholder={
               isLoading

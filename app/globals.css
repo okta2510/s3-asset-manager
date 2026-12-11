@@ -19,7 +19,7 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.577 0.245 27.325);
+  --destructive-foreground: #fff;
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -75,8 +75,8 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: Geneva, Tahoma, system-ui, sans-serif;
+  --font-mono: Monaco, "Courier New", monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -122,5 +122,282 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+:root {
+  --classic-ink: #20212a;
+  --classic-platinum: #dcdbe1;
+  --classic-paper: #fff;
+  --classic-edge: #85858e;
+  --classic-blue: #363e78;
+  --classic-bevel: inset 1px 1px #fff, inset -1px -1px #9898a3;
+}
+
+.classic-desktop {
+  min-height: 100dvh;
+  color: var(--classic-ink);
+  background-color: #a3a5b2;
+  background-image: conic-gradient(#777b8e 25%, transparent 0 50%, #777b8e 0 75%, transparent 0);
+  background-size: 4px 4px;
+}
+
+.classic-menu-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  padding: 4px clamp(16px, 4vw, 48px);
+  background: #f3f2f4;
+  border-bottom: 2px solid var(--classic-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.classic-disk {
+  position: relative;
+  width: 16px;
+  height: 15px;
+  background: var(--classic-blue);
+  border: 1px solid var(--classic-ink);
+  box-shadow: 1px 1px var(--classic-ink);
+}
+
+.classic-disk::before,
+.classic-disk::after {
+  position: absolute;
+  content: "";
+  background: var(--classic-paper);
+}
+
+.classic-disk::before {
+  inset: 0 3px auto;
+  height: 4px;
+  border-right: 3px solid var(--classic-edge);
+}
+
+.classic-disk::after {
+  inset: auto 2px 1px;
+  height: 5px;
+  border-top: 1px solid var(--classic-edge);
+}
+
+.classic-setup {
+  display: grid;
+  min-height: calc(100dvh - 36px);
+  place-items: center;
+  padding: 24px 16px 32px;
+}
+
+.classic-workspace {
+  max-width: 1200px;
+  margin: clamp(16px, 4vw, 48px) auto;
+  width: calc(100% - clamp(24px, 7vw, 96px));
+}
+
+.classic-window,
+:where([role="dialog"], [role="alertdialog"]) {
+  background: var(--classic-platinum);
+  color: var(--classic-ink);
+  border: 1px solid var(--classic-ink);
+  border-radius: 2px;
+  box-shadow: var(--classic-bevel), 4px 4px var(--classic-ink);
+}
+
+[role="dialog"],
+[role="alertdialog"] {
+  width: calc(100% - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+
+.classic-title-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 38px;
+  margin: 0;
+  padding: 5px 12px;
+  background: #f1f0f3;
+  border-bottom: 1px solid var(--classic-ink);
+  box-shadow: var(--classic-bevel);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.classic-title-bar > * {
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+}
+
+.classic-title-bar::before,
+.classic-title-bar::after {
+  flex: 1;
+  height: 13px;
+  content: "";
+  background: repeating-linear-gradient(to bottom, #747580 0 1px, #fff 1px 2px, transparent 2px 3px);
+}
+
+.classic-credentials-content {
+  padding: clamp(16px, 5vw, 32px);
+}
+
+.classic-command-bar,
+.classic-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: #eeedf0;
+}
+
+.classic-command-bar {
+  border-bottom: 1px solid var(--classic-edge);
+}
+
+.classic-status {
+  border-top: 1px solid var(--classic-edge);
+  font-size: 12px;
+}
+
+.classic-status > :last-child {
+  margin-inline-start: auto;
+}
+
+.classic-status-light {
+  width: 8px;
+  height: 8px;
+  background: #426249;
+  border: 1px solid var(--classic-ink);
+  box-shadow: 1px 1px #fff;
+}
+
+.classic-workspace-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: clamp(8px, 2vw, 16px);
+  min-height: 180px;
+}
+
+.classic-bucket-panel,
+.classic-file-panel {
+  border: 1px solid var(--classic-edge);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.classic-bucket-panel,
+.classic-file-toolbar {
+  background: #eeedf0;
+}
+
+.classic-file-toolbar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--classic-edge);
+}
+
+.classic-file-toolbar > * {
+  margin: 0;
+}
+
+.classic-file-toolbar h3 {
+  font-size: 16px;
+  letter-spacing: normal;
+}
+
+.classic-file-list {
+  border: 1px solid var(--classic-edge);
+}
+
+.classic-file-list th {
+  height: 34px;
+  background: #e8e7eb;
+  border-bottom: 1px solid var(--classic-edge);
+  box-shadow: var(--classic-bevel);
+  color: var(--classic-ink);
+}
+
+.classic-file-list td {
+  padding: 8px 12px;
+}
+
+.classic-file-list tr:nth-child(even) {
+  background: #f5f5f8;
+}
+
+.classic-file-list tbody tr:hover {
+  background: #eeeff8;
+}
+
+.classic-file-tile {
+  border-radius: 2px;
+  border-color: var(--classic-edge);
+  box-shadow: 1px 1px var(--classic-edge);
+}
+
+@media (hover: hover) {
+  .classic-tile-actions { opacity: 0; }
+  .classic-file-tile:is(:hover, :focus-within) .classic-tile-actions { opacity: 1; }
+}
+
+[data-button-variant]:not([data-button-variant="link"]) {
+  border-radius: 3px;
+}
+
+[data-button-variant="outline"],
+[data-button-variant="secondary"],
+[data-button-variant="default"],
+[data-button-variant="destructive"],
+button[role="combobox"] {
+  border: 1px solid var(--classic-ink);
+  box-shadow: var(--classic-bevel);
+}
+
+[data-button-variant="outline"],
+[data-button-variant="secondary"],
+button[role="combobox"] {
+  background: var(--classic-platinum);
+}
+
+[data-button-variant="default"] {
+  background: var(--classic-blue);
+  box-shadow: inset 1px 1px #747fb2, inset -1px -1px #1e254c;
+}
+
+[data-button-variant]:not([data-button-variant="link"]):not(:disabled):hover {
+  filter: brightness(.94);
+}
+
+.classic-desktop :is(input:not([type="file"]), textarea, select),
+:is([role="dialog"], [role="alertdialog"]) :is(input:not([type="file"]), textarea, select) {
+  background: var(--classic-paper);
+  border: 1px solid var(--classic-edge);
+  border-radius: 1px;
+  box-shadow: inset 1px 1px #dddde4;
+}
+
+.classic-desktop :focus-visible,
+:is([role="dialog"], [role="alertdialog"]) :focus-visible {
+  outline: 2px solid var(--classic-blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .classic-desktop *,
+  [role="dialog"],
+  [role="alertdialog"] {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

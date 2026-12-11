@@ -603,7 +603,7 @@ export function AssetTable({
               type="button"
               variant={typeFilter === chip.id ? "default" : "outline"}
               size="xs"
-              className="h-7 rounded-full px-3 text-xs"
+              className="h-7 px-3 text-xs"
               onClick={() => setTypeFilter(chip.id)}
             >
               {chip.label}
@@ -641,7 +641,7 @@ export function AssetTable({
 
       {/* Main content — list or grid */}
       {viewMode === "list" ? (
-      <div className="rounded-md border">
+      <div className="classic-file-list">
         <Table>
           <TableHeader>
             <TableRow>
@@ -948,7 +948,7 @@ export function AssetTable({
                 return (
                   <div
                     key={obj.key}
-                    className="group relative flex cursor-pointer flex-col gap-2 rounded-lg border bg-card p-3 shadow-sm transition-shadow hover:shadow-md"
+                    className="classic-file-tile group relative flex cursor-pointer flex-col gap-2 rounded-lg border bg-card p-3 shadow-sm transition-shadow hover:shadow-md"
                     role="button"
                     tabIndex={0}
                     onClick={(e) => {
@@ -1059,7 +1059,7 @@ export function AssetTable({
 
                     {/* Action buttons — visible on hover */}
                     {!isRenaming && (
-                      <div className="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="flex items-center justify-end gap-1 classic-tile-actions">
                         {!obj.isFolder && getPreviewKind(obj.key) && (
                           <Button
                             variant="ghost"

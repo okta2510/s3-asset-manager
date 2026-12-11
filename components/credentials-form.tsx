@@ -115,14 +115,14 @@ export function CredentialsForm({
   };
 
   return (
-    <Card className="w-full max-w-lg">
-      <CardHeader>
-        <CardTitle>S3 Configuration</CardTitle>
-        <CardDescription>
-          Enter your S3-compatible storage credentials to connect
-        </CardDescription>
+    <Card className="classic-window w-full">
+      <CardHeader className="classic-title-bar">
+        <CardTitle><h2>S3 Configuration</h2></CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="classic-credentials-content">
+        <CardDescription className="mb-5">
+          Enter your S3-compatible storage credentials to connect.
+        </CardDescription>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {/* Endpoint URL field */}
           <div className="flex flex-col gap-2">
@@ -193,7 +193,7 @@ export function CredentialsForm({
           )}
 
           {/* Action buttons */}
-          <div className="flex gap-2 pt-2">
+          <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button
               type="button"
               variant="outline"

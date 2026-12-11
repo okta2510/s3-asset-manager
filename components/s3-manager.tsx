@@ -691,15 +691,19 @@ export function S3Manager() {
     setObjects([]);
   };
 
-  if(!mounted){
-    return ('loading...')
+  if (!mounted) {
+    return (
+      <main className="classic-setup">
+        <p className="classic-window p-4" role="status">Loading connection…</p>
+      </main>
+    );
   }
 
   // Show credentials form if not connected or settings view is requested
   if (!isConnected || showSettings) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
-        <div className="flex flex-col gap-4">
+      <main className="classic-setup">
+        <div className="w-full max-w-lg space-y-3">
           <CredentialsForm
             initialCredentials={credentials}
             onSave={handleSaveCredentials}
@@ -707,177 +711,123 @@ export function S3Manager() {
           />
           {isConnected && (
             <Button
-              variant="ghost"
+              variant="outline"
               onClick={() => setShowSettings(false)}
-              className="text-muted-foreground"
             >
               Cancel
             </Button>
           )}
         </div>
-      </div>
+      </main>
     );
   }
 
   // Main application view
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
-          <h1 className="text-xl font-semibold">S3 Asset Manager</h1>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowSettings(true)}
-              title="Settings"
-            >
-              <Settings className="h-5 w-5" />
-              <span className="sr-only">Settings</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleDisconnect}
-              title="Disconnect"
-            >
-              <LogOut className="h-5 w-5" />
-              <span className="sr-only">Disconnect</span>
-            </Button>
-          </div>
+    <div>
+      <main className="classic-workspace classic-window">
+        <header className="classic-title-bar">
+          <h2>Object Storage</h2>
+        </header>
+        <div className="classic-command-bar">
+          <Button variant="ghost" size="sm" onClick={() => setShowSettings(true)}>
+            <Settings aria-hidden="true" />
+            Settings
+          </Button>
+          <Button variant="ghost" size="sm" onClick={handleDisconnect}>
+            <LogOut aria-hidden="true" />
+            Disconnect
+          </Button>
         </div>
-      </header>
-
-      {/* Main content */}
-      <main className="mx-auto max-w-7xl px-4 py-6">
-        <div className="flex flex-col gap-6">
-          {/* Bucket selection and actions */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Bucket Selection</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap items-start gap-4">
+        <div className="classic-workspace-body">
+          <Card className="classic-bucket-panel">
+            <CardContent className="p-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <BucketSelector
                   buckets={buckets}
                   selectedBucket={selectedBucket}
                   onSelect={handleBucketSelect}
                   isLoading={isBucketsLoading}
                 />
-                
-                <div className="flex-col flex gap-2">
-                    <label
-                      className="text-sm font-medium text-foreground"
-                    >
-                      Create Bucket
-                    </label>
 
-                    <CreateBucketDialog
-                      onCreate={handleCreateBucket}
-                      isCreating={isCreatingBucket}
-                    />
-                </div>
-
-                <div className="flex-col flex gap-2">
-                    <label
-                      className="text-sm font-medium text-foreground"
-                    >
-                      Manage
-                    </label>
-
-                    <ManageBucketsDialog
-                      buckets={buckets}
-                      selectedBucket={selectedBucket}
-                      onSelectBucket={handleBucketSelect}
-                      onDeleteBucket={handleDeleteBucket}
-                      onFetchStats={handleFetchBucketStats}
-                      isLoading={isBucketsLoading}
-                    />
-                </div>
-
-
-                <div className="flex-col flex gap-2">
-                    <label
-                      className="text-sm font-medium text-foreground"
-                    >
-                      &nbsp;
-                    </label>
-                    <Button
-                      variant="outline"
-                      onClick={fetchBuckets}
-                      disabled={isBucketsLoading}
-                    >
-                      <RefreshCw
-                        className={`mr-2 h-4 w-4 ${isBucketsLoading ? "animate-spin" : ""}`}
-                      />
-                      Refresh
-                    </Button>
-                </div>
+                <CreateBucketDialog
+                  onCreate={handleCreateBucket}
+                  isCreating={isCreatingBucket}
+                />
+                <ManageBucketsDialog
+                  buckets={buckets}
+                  selectedBucket={selectedBucket}
+                  onSelectBucket={handleBucketSelect}
+                  onDeleteBucket={handleDeleteBucket}
+                  onFetchStats={handleFetchBucketStats}
+                  isLoading={isBucketsLoading}
+                />
+                <Button variant="outline" onClick={fetchBuckets} disabled={isBucketsLoading}>
+                  <RefreshCw className={isBucketsLoading ? "animate-spin" : undefined} />
+                  Refresh
+                </Button>
               </div>
             </CardContent>
           </Card>
 
           {/* Asset browser */}
           {selectedBucket && (
-            <Card>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">
-                    Assets in {selectedBucket}
-                  </CardTitle>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => fetchObjects(currentPrefix)}
-                      disabled={isObjectsLoading}
-                    >
-                      <RefreshCw
-                        className={`mr-2 h-4 w-4 ${isObjectsLoading ? "animate-spin" : ""}`}
-                      />
-                      Refresh
-                    </Button>
-                    {/* Create Folder Button */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={async () => {
-                        const folderName = prompt("Enter folder name:");
-                        if (folderName?.trim()) {
-                          await createFolder(`${currentPrefix}${folderName.trim()}`);
-                        }
-                      }}
-                      disabled={isUploading || isObjectsLoading}
-                    >
-                      <FolderPlus className="mr-2 h-4 w-4" />
-                      New Folder
-                    </Button>
-                    {/* Create Markdown File Button */}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setMarkdownEditor({
-                          open: true,
-                          mode: "create",
-                        })
-                      }
-                      disabled={isUploading || isObjectsLoading}
-                    >
-                      <FilePlus2 className="mr-2 h-4 w-4" />
-                      New Markdown
-                    </Button>
-                    <UploadDialog
-                      currentPrefix={currentPrefix}
-                      onUpload={handleUpload}
-                      isUploading={isUploading}
-                      uploadProgress={uploadProgress}
+            <Card className="classic-file-panel">
+              <CardHeader className="classic-file-toolbar">
+                <CardTitle className="min-w-0 break-all">
+                  <h3>{selectedBucket}</h3>
+                </CardTitle>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchObjects(currentPrefix)}
+                    disabled={isObjectsLoading}
+                  >
+                    <RefreshCw
+                      className={`mr-2 h-4 w-4 ${isObjectsLoading ? "animate-spin" : ""}`}
                     />
-                  </div>
+                    Refresh
+                  </Button>
+                  {/* Create Folder Button */}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      const folderName = prompt("Enter folder name:");
+                      if (folderName?.trim()) {
+                        await createFolder(`${currentPrefix}${folderName.trim()}`);
+                      }
+                    }}
+                    disabled={isUploading || isObjectsLoading}
+                  >
+                    <FolderPlus className="mr-2 h-4 w-4" />
+                    New Folder
+                  </Button>
+                  {/* Create Markdown File Button */}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setMarkdownEditor({
+                        open: true,
+                        mode: "create",
+                      })
+                    }
+                    disabled={isUploading || isObjectsLoading}
+                  >
+                    <FilePlus2 className="mr-2 h-4 w-4" />
+                    New Markdown
+                  </Button>
+                  <UploadDialog
+                    currentPrefix={currentPrefix}
+                    onUpload={handleUpload}
+                    isUploading={isUploading}
+                    uploadProgress={uploadProgress}
+                  />
                 </div>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-3 sm:p-4">
                 <AssetTable
                   objects={isGlobalSearch ? globalSearchResults : objects}
                   currentPrefix={currentPrefix}
@@ -908,12 +858,12 @@ export function S3Manager() {
               </CardContent>
             </Card>
           )}
-
-          {/* Connection info */}
-          <div className="text-center text-sm text-muted-foreground">
-            Connected to: <span className={`${credentials?.endpoint || credentials?.region ? "font-mono bg-green-500 text-green-800" : " bg-gray-400"} font-bold px-2 py-1 rounded-2xl`}>{credentials?.endpoint} | Region: {credentials?.region}</span>
-          </div>
         </div>
+        <footer className="classic-status">
+          <span className="classic-status-light" aria-hidden="true" />
+          <span className="break-all">Connected to {credentials?.endpoint}</span>
+          <span>Region {credentials?.region}</span>
+        </footer>
       </main>
 
       {/* Delete confirmation dialog */}
