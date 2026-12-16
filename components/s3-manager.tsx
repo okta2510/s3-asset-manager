@@ -12,24 +12,40 @@ import { MoveDialog } from "@/components/move-dialog";
 import { CreateBucketDialog } from "@/components/create-bucket-dialog";
 import { ManageBucketsDialog } from "@/components/manage-buckets-dialog";
 import { MarkdownEditorDialog } from "@/components/markdown-editor-dialog";
+import { ProfileSwitcher } from "@/components/profile-switcher";
 import {
-  saveCredentials,
-  getCredentials,
-  clearCredentials,
+  buildPublicUrl,
+  deleteProfile,
+  getActiveProfile,
+  getProfiles,
+  saveProfile,
+  setActiveProfileId,
 } from "@/lib/s3-storage";
-import type { S3Credentials, Bucket, S3Object } from "@/lib/types";
-import { LogOut, RefreshCw, Settings, FolderPlus, FilePlus2 } from "lucide-react";
+import type { S3Credentials, S3Profile, Bucket, S3Object } from "@/lib/types";
+import {
+  LogOut,
+  RefreshCw,
+  Settings,
+  FolderPlus,
+  FilePlus2,
+  Server,
+  Plus,
+  Trash2,
+} from "lucide-react";
 
 /**
  * S3Manager Component
  * Main component that orchestrates the entire S3 asset management interface
- * Handles authentication, bucket selection, and CRUD operations on objects
+ * Handles authentication, multi-CDN profiles, bucket selection, and CRUD operations on objects
  */
 export function S3Manager() {
-  // Authentication state
-  const [credentials, setCredentials] = useState<S3Credentials | null>(getCredentials());
+  // Multi-CDN profile & authentication state
+  const [profiles, setProfiles] = useState<S3Profile[]>([]);
+  const [activeProfile, setActiveProfile] = useState<S3Profile | null>(null);
+  const credentials: S3Credentials | null = activeProfile;
   const [isConnected, setIsConnected] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [formMode, setFormMode] = useState<"add" | "edit" | null>(null);
+  const [editingProfile, setEditingProfile] = useState<S3Profile | null>(null);
 
   // Bucket state
   const [buckets, setBuckets] = useState<Bucket[]>([]);
@@ -74,19 +90,19 @@ export function S3Manager() {
   const [perPage, setPerPage] = useState(10);
 
   /**
-   * Loads saved credentials from localStorage on component mount
-   * Automatically attempts to connect if credentials exist
+   * Loads saved CDN profiles from localStorage on component mount
+   * Automatically connects to the active profile (or migrates legacy credentials)
    */
   useEffect(() => {
-    const saved = getCredentials();
-    if (saved) {
-      setCredentials(credentials);
-      if (saved.bucket) {
-        setSelectedBucket(saved.bucket);
-        setIsConnected(true)
-      }
+    const loadedProfiles = getProfiles();
+    setProfiles(loadedProfiles);
+    const active = getActiveProfile();
+    if (active) {
+      setActiveProfile(active);
+      setSelectedBucket(active.bucket);
+      setIsConnected(true);
     }
-    setMounted(true)
+    setMounted(true);
   }, []);
 
   /**
@@ -144,9 +160,12 @@ export function S3Manager() {
   }, [credentials, buildCredentialHeaders]);
 
 
-  const getPublicUrl = (bucket: string, key: string): string => {
-    return `https://nos.jkt-1.neo.id/${bucket}/${encodeURIComponent(key)}`;
-  };
+  const getPublicUrl = useCallback(
+    (bucket: string, key: string): string => {
+      return buildPublicUrl(activeProfile, bucket, key);
+    },
+    [activeProfile]
+  );
 
   /**
    * Fetches objects from the selected bucket
@@ -202,7 +221,7 @@ export function S3Manager() {
         setObjectsLoading(false);
       }
     },
-    [credentials, selectedBucket, buildCredentialHeaders, perPage]
+    [credentials, selectedBucket, buildCredentialHeaders, getPublicUrl, perPage]
   );
 
   const handlePerPageChange = useCallback(
@@ -239,31 +258,84 @@ export function S3Manager() {
     }
   }, [selectedBucket, isConnected, fetchObjects]);
 
+  const resetBrowserState = useCallback(() => {
+    setBuckets([]);
+    setObjects([]);
+    setCurrentPrefix("");
+    setCurrentPage(1);
+    setPageHistory([]);
+    setContinuationToken(undefined);
+    setHasMore(false);
+    setIsGlobalSearch(false);
+    setGlobalSearchResults([]);
+    setIsGlobalSearchTruncated(false);
+  }, []);
+
   /**
-   * Handles saving credentials and connecting
-   * @param creds - Credentials to save
+   * Handles saving a new or edited CDN profile and connecting to it
    */
-  const handleSaveCredentials = (creds: S3Credentials) => {
-    setCredentials(creds);
-    saveCredentials(creds);
+  const handleSaveProfile = (profile: S3Profile) => {
+    const updatedProfiles = saveProfile(profile);
+    setProfiles(updatedProfiles);
+    setActiveProfileId(profile.id);
+    setActiveProfile(profile);
+    resetBrowserState();
+    setSelectedBucket(profile.bucket);
     setIsConnected(true);
-    setShowSettings(false);
+    setFormMode(null);
+    setEditingProfile(null);
+  };
+
+  /**
+   * Switches to another saved CDN profile in 1 click
+   */
+  const handleSwitchProfile = (profileId: string) => {
+    const target = profiles.find((p) => p.id === profileId);
+    if (!target) return;
+    setActiveProfileId(target.id);
+    setActiveProfile(target);
+    resetBrowserState();
+    setSelectedBucket(target.bucket);
+    setIsConnected(true);
+    setFormMode(null);
+    setEditingProfile(null);
+  };
+
+  /**
+   * Deletes a saved CDN profile
+   */
+  const handleDeleteProfile = (profileId: string) => {
+    const remaining = deleteProfile(profileId);
+    setProfiles(remaining);
+    if (activeProfile?.id === profileId) {
+      resetBrowserState();
+      if (remaining.length > 0) {
+        const next = remaining[0];
+        setActiveProfileId(next.id);
+        setActiveProfile(next);
+        setSelectedBucket(next.bucket);
+        setIsConnected(true);
+      } else {
+        setActiveProfile(null);
+        setSelectedBucket(undefined);
+        setIsConnected(false);
+      }
+    }
   };
 
   /**
    * Handles bucket selection change
-   * Updates credentials with selected bucket
-   * @param bucketName - Selected bucket name
+   * Updates active profile with selected bucket
    */
   const handleBucketSelect = (bucketName: string) => {
     setIsGlobalSearch(false);
     setGlobalSearchResults([]);
     setIsGlobalSearchTruncated(false);
     setSelectedBucket(bucketName);
-    if (credentials) {
-      const updated = { ...credentials, bucket: bucketName };
-      setCredentials(updated);
-      saveCredentials(updated);
+    if (activeProfile) {
+      const updated: S3Profile = { ...activeProfile, bucket: bucketName };
+      setActiveProfile(updated);
+      setProfiles(saveProfile(updated));
     }
   };
 
@@ -318,7 +390,7 @@ export function S3Manager() {
         setIsGlobalSearching(false);
       }
     },
-    [credentials, selectedBucket, currentPrefix, buildCredentialHeaders]
+    [credentials, selectedBucket, currentPrefix, buildCredentialHeaders, getPublicUrl]
   );
 
   const handleGlobalSearchChange = useCallback(
@@ -644,16 +716,16 @@ export function S3Manager() {
       throw new Error(data.error || "Failed to delete bucket");
     }
 
-    if (selectedBucket === bucketName) {
+    if (selectedBucket === bucketName && activeProfile) {
       setSelectedBucket(undefined);
       setObjects([]);
       setCurrentPrefix("");
       setCurrentPage(1);
       setPageHistory([]);
       setContinuationToken(undefined);
-      const updated = { ...credentials, bucket: undefined };
-      setCredentials(updated);
-      saveCredentials(updated);
+      const updated: S3Profile = { ...activeProfile, bucket: undefined };
+      setActiveProfile(updated);
+      setProfiles(saveProfile(updated));
     }
 
     await fetchBuckets();
@@ -679,15 +751,14 @@ export function S3Manager() {
 
   /**
    * Handles disconnect/logout
-   * Clears credentials and resets state
+   * Disconnects active session while preserving saved CDN profiles for 1-click reconnect
    */
   const handleDisconnect = () => {
-    clearCredentials();
-    setCredentials(null);
+    setActiveProfileId(null);
+    setActiveProfile(null);
     setIsConnected(false);
-    setBuckets([]);
     setSelectedBucket(undefined);
-    setObjects([]);
+    resetBrowserState();
   };
 
   if (!mounted) {
@@ -698,23 +769,99 @@ export function S3Manager() {
     );
   }
 
-  // Show credentials form if not connected or settings view is requested
-  if (!isConnected || showSettings) {
+  // Show profile form or saved profiles chooser if disconnected or adding/editing a profile
+  if (!isConnected || formMode !== null) {
+    const showSavedChooser = !isConnected && formMode === null && profiles.length > 0;
+
     return (
       <main className="classic-setup">
         <div className="w-full max-w-lg space-y-3">
-          <CredentialsForm
-            initialCredentials={credentials}
-            onSave={handleSaveCredentials}
-            onTest={testConnection}
-          />
-          {isConnected && (
-            <Button
-              variant="outline"
-              onClick={() => setShowSettings(false)}
-            >
-              Cancel
-            </Button>
+          {showSavedChooser ? (
+            <Card className="classic-window w-full">
+              <CardHeader className="classic-title-bar">
+                <CardTitle><h2>Select CDN Profile</h2></CardTitle>
+              </CardHeader>
+              <CardContent className="classic-credentials-content space-y-3 pt-4">
+                <p className="text-sm text-muted-foreground">
+                  Choose a saved CDN profile to connect, or add a new CDN connection.
+                </p>
+                <div className="flex flex-col gap-2">
+                  {profiles.map((profile) => (
+                    <div
+                      key={profile.id}
+                      className="flex items-center justify-between gap-2 rounded-md border bg-background p-3"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSwitchProfile(profile.id)}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left hover:opacity-80"
+                      >
+                        <Server className="h-4 w-4 shrink-0 text-primary" />
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold">
+                            {profile.name}
+                          </div>
+                          <div className="truncate font-mono text-xs text-muted-foreground">
+                            {profile.publicUrlBase || profile.endpoint}
+                          </div>
+                        </div>
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleSwitchProfile(profile.id)}
+                        >
+                          Connect
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive"
+                          title="Delete profile"
+                          onClick={() => handleDeleteProfile(profile.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  className="w-full"
+                  onClick={() => {
+                    setEditingProfile(null);
+                    setFormMode("add");
+                  }}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add New CDN Profile
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              <CredentialsForm
+                mode={formMode === "edit" ? "edit" : "create"}
+                initialProfile={formMode === "edit" ? editingProfile : null}
+                onSave={handleSaveProfile}
+                onTest={testConnection}
+              />
+              {(isConnected || profiles.length > 0) && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setFormMode(null);
+                    setEditingProfile(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
+            </>
           )}
         </div>
       </main>
@@ -729,7 +876,28 @@ export function S3Manager() {
           <h2>Object Storage</h2>
         </header>
         <div className="classic-command-bar">
-          <Button variant="ghost" size="sm" onClick={() => setShowSettings(true)}>
+          <ProfileSwitcher
+            profiles={profiles}
+            activeProfile={activeProfile}
+            onSelectProfile={handleSwitchProfile}
+            onAddProfile={() => {
+              setEditingProfile(null);
+              setFormMode("add");
+            }}
+            onEditProfile={(profile) => {
+              setEditingProfile(profile);
+              setFormMode("edit");
+            }}
+            onDeleteProfile={handleDeleteProfile}
+          />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setEditingProfile(activeProfile);
+              setFormMode("edit");
+            }}
+          >
             <Settings aria-hidden="true" />
             Settings
           </Button>

@@ -16,6 +16,21 @@ export interface S3Credentials {
 }
 
 /**
+ * Saved CDN / S3 Profile interface
+ * Extends S3Credentials with profile metadata and public CDN URL settings
+ */
+export interface S3Profile extends S3Credentials {
+  /** Unique identifier for this saved profile */
+  id: string;
+  /** User-friendly profile name (e.g., "NEO CDN", "Cloudflare R2") */
+  name: string;
+  /** Optional custom CDN/public base URL (defaults to endpoint if omitted) */
+  publicUrlBase?: string;
+  /** Whether to include /{bucket}/ in generated public URLs (default true) */
+  publicUrlIncludeBucket?: boolean;
+}
+
+/**
  * S3 Object interface
  * Represents a single file/object stored in S3
  */
