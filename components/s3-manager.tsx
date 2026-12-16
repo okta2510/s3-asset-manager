@@ -90,18 +90,16 @@ export function S3Manager() {
   }, []);
 
   /**
-   * Builds query string with credentials for API calls
-   * @returns URL search params string with credentials
+   * Builds HTTP headers with S3 credentials so secrets are not exposed in URL query strings
    */
-  const buildCredentialParams = useCallback(() => {
-    if (!credentials) return "";
-    const params = new URLSearchParams({
-      endpoint: credentials.endpoint,
-      region: credentials.region,
-      accessKeyId: credentials.accessKeyId,
-      secretAccessKey: credentials.secretAccessKey,
-    });
-    return params.toString();
+  const buildCredentialHeaders = useCallback((): Record<string, string> => {
+    if (!credentials) return {};
+    return {
+      "x-s3-endpoint": credentials.endpoint,
+      "x-s3-region": credentials.region,
+      "x-s3-access-key-id": credentials.accessKeyId,
+      "x-s3-secret-access-key": credentials.secretAccessKey,
+    };
   }, [credentials]);
 
   /**
@@ -131,9 +129,9 @@ export function S3Manager() {
     if (!credentials) return;
     setBucketsLoading(true);
     try {
-      const response = await fetch(
-        `/api/s3/buckets?${buildCredentialParams()}`
-      );
+      const response = await fetch("/api/s3/buckets", {
+        headers: buildCredentialHeaders(),
+      });
       const data = await response.json();
       if (data.buckets) {
         setBuckets(data.buckets);
@@ -143,7 +141,7 @@ export function S3Manager() {
     } finally {
       setBucketsLoading(false);
     }
-  }, [credentials, buildCredentialParams]);
+  }, [credentials, buildCredentialHeaders]);
 
 
   const getPublicUrl = (bucket: string, key: string): string => {
@@ -167,9 +165,6 @@ export function S3Manager() {
       setObjectsLoading(true);
       try {
         const params = new URLSearchParams({
-          ...Object.fromEntries(
-            new URLSearchParams(buildCredentialParams())
-          ),
           bucket: selectedBucket,
           prefix,
           maxKeys: perPage.toString(),
@@ -178,7 +173,9 @@ export function S3Manager() {
           params.set("continuationToken", token);
         }
 
-        const response = await fetch(`/api/s3/objects?${params.toString()}`);
+        const response = await fetch(`/api/s3/objects?${params.toString()}`, {
+          headers: buildCredentialHeaders(),
+        });
         const data = await response.json();
         
         if (data.objects) {
@@ -205,7 +202,7 @@ export function S3Manager() {
         setObjectsLoading(false);
       }
     },
-    [credentials, selectedBucket, buildCredentialParams, perPage]
+    [credentials, selectedBucket, buildCredentialHeaders, perPage]
   );
 
   const handlePerPageChange = useCallback(
@@ -293,14 +290,15 @@ export function S3Manager() {
       setIsGlobalSearching(true);
       try {
         const params = new URLSearchParams({
-          ...Object.fromEntries(new URLSearchParams(buildCredentialParams())),
           bucket: selectedBucket,
           prefix: currentPrefix,
           recursive: "true",
           search: query.trim(),
         });
 
-        const response = await fetch(`/api/s3/objects?${params.toString()}`);
+        const response = await fetch(`/api/s3/objects?${params.toString()}`, {
+          headers: buildCredentialHeaders(),
+        });
         const data = await response.json();
 
         if (data.objects) {
@@ -320,7 +318,7 @@ export function S3Manager() {
         setIsGlobalSearching(false);
       }
     },
-    [credentials, selectedBucket, currentPrefix, buildCredentialParams]
+    [credentials, selectedBucket, currentPrefix, buildCredentialHeaders]
   );
 
   const handleGlobalSearchChange = useCallback(
@@ -669,7 +667,8 @@ export function S3Manager() {
       throw new Error("Missing credentials");
     }
     const response = await fetch(
-      `/api/s3/buckets/stats?${buildCredentialParams()}&bucket=${encodeURIComponent(bucketName)}`
+      `/api/s3/buckets/stats?bucket=${encodeURIComponent(bucketName)}`,
+      { headers: buildCredentialHeaders() }
     );
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {

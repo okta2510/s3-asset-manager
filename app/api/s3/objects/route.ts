@@ -11,6 +11,11 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { validateUploadFile } from "@/lib/upload-rules";
+import {
+  extractCredentialsFromRequest,
+  validateEndpointUrl,
+  validateObjectKey,
+} from "@/lib/s3-security";
 
 /**
  * Creates an S3 client instance with the provided credentials
@@ -42,12 +47,8 @@ function createS3Client(credentials: {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-
-    // Extract credentials from query parameters
-    const endpoint = searchParams.get("endpoint");
-    const region = searchParams.get("region");
-    const accessKeyId = searchParams.get("accessKeyId");
-    const secretAccessKey = searchParams.get("secretAccessKey");
+    const { endpoint, region, accessKeyId, secretAccessKey } =
+      extractCredentialsFromRequest(request);
     const bucket = searchParams.get("bucket");
 
     // Pagination & search parameters
@@ -63,6 +64,16 @@ export async function GET(request: Request) {
         { error: "Missing required parameters" },
         { status: 400 }
       );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const prefixCheck = validateObjectKey(prefix, { allowEmpty: true });
+    if (!prefixCheck.valid) {
+      return NextResponse.json({ error: prefixCheck.error }, { status: 400 });
     }
 
     const client = createS3Client({
@@ -224,6 +235,16 @@ export async function POST(request: Request) {
       );
     }
 
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const keyCheck = validateObjectKey(key);
+    if (!keyCheck.valid) {
+      return NextResponse.json({ error: keyCheck.error }, { status: 400 });
+    }
+
     const validation = validateUploadFile({
       name: file.name || key,
       type: file.type,
@@ -307,6 +328,16 @@ export async function DELETE(request: Request) {
       );
     }
 
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const keyCheck = validateObjectKey(key);
+    if (!keyCheck.valid) {
+      return NextResponse.json({ error: keyCheck.error }, { status: 400 });
+    }
+
     const client = createS3Client({
       endpoint,
       region,
@@ -322,7 +353,7 @@ export async function DELETE(request: Request) {
       const keysToDelete: { Key: string }[] = [];
 
       do {
-        const listRes = await client.send(
+        const listRes: ListObjectsV2CommandOutput = await client.send(
           new ListObjectsV2Command({
             Bucket: bucket,
             Prefix: key,
@@ -396,6 +427,21 @@ export async function PUT(request: Request) {
       );
     }
 
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const oldKeyCheck = validateObjectKey(oldKey);
+    if (!oldKeyCheck.valid) {
+      return NextResponse.json({ error: oldKeyCheck.error }, { status: 400 });
+    }
+
+    const newKeyCheck = validateObjectKey(newKey);
+    if (!newKeyCheck.valid) {
+      return NextResponse.json({ error: newKeyCheck.error }, { status: 400 });
+    }
+
     const client = createS3Client({ endpoint, region, accessKeyId, secretAccessKey });
 
     const isFolder = oldKey.endsWith("/");
@@ -408,7 +454,7 @@ export async function PUT(request: Request) {
       const keysToMove: string[] = [];
 
       do {
-        const listRes = await client.send(
+        const listRes: ListObjectsV2CommandOutput = await client.send(
           new ListObjectsV2Command({
             Bucket: bucket,
             Prefix: oldKey,
@@ -509,6 +555,16 @@ export async function PATCH(request: Request) {
         { error: "Missing required parameters" },
         { status: 400 }
       );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const keyCheck = validateObjectKey(key);
+    if (!keyCheck.valid) {
+      return NextResponse.json({ error: keyCheck.error }, { status: 400 });
     }
 
     const client = createS3Client({

@@ -5,6 +5,11 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
+import {
+  extractCredentialsFromRequest,
+  validateEndpointUrl,
+  validateObjectKey,
+} from "@/lib/s3-security";
 
 function createS3Client(credentials: {
   endpoint: string;
@@ -26,12 +31,8 @@ function createS3Client(credentials: {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-
-    // Extract from query params (same as /api/s3/objects)
-    const endpoint = searchParams.get("endpoint");
-    const region = searchParams.get("region");
-    const accessKeyId = searchParams.get("accessKeyId");
-    const secretAccessKey = searchParams.get("secretAccessKey");
+    const { endpoint, region, accessKeyId, secretAccessKey } =
+      extractCredentialsFromRequest(request);
     const bucket = searchParams.get("bucket");
     const key = searchParams.get("key");
 
@@ -40,6 +41,16 @@ export async function GET(request: Request) {
         { error: "Missing required parameters: endpoint, region, accessKeyId, secretAccessKey, bucket, key" },
         { status: 400 }
       );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const keyCheck = validateObjectKey(key);
+    if (!keyCheck.valid) {
+      return NextResponse.json({ error: keyCheck.error }, { status: 400 });
     }
 
     const client = createS3Client({

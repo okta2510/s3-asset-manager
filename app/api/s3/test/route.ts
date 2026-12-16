@@ -1,5 +1,6 @@
 import { S3Client, ListBucketsCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
+import { validateEndpointUrl } from "@/lib/s3-security";
 
 /**
  * POST /api/s3/test
@@ -15,6 +16,14 @@ export async function POST(request: Request) {
     if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
       return NextResponse.json(
         { error: "Missing required credentials" },
+        { status: 400 }
+      );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json(
+        { success: false, error: endpointCheck.error },
         { status: 400 }
       );
     }

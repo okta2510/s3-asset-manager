@@ -4,6 +4,10 @@ import {
   type ListObjectsV2CommandOutput,
 } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
+import {
+  extractCredentialsFromRequest,
+  validateEndpointUrl,
+} from "@/lib/s3-security";
 
 const MAX_SCAN_OBJECTS = 10000;
 
@@ -34,10 +38,8 @@ function createS3Client(credentials: {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const endpoint = searchParams.get("endpoint");
-    const region = searchParams.get("region");
-    const accessKeyId = searchParams.get("accessKeyId");
-    const secretAccessKey = searchParams.get("secretAccessKey");
+    const { endpoint, region, accessKeyId, secretAccessKey } =
+      extractCredentialsFromRequest(request);
     const bucket = searchParams.get("bucket");
 
     if (!endpoint || !region || !accessKeyId || !secretAccessKey || !bucket) {
@@ -45,6 +47,11 @@ export async function GET(request: Request) {
         { error: "Missing required parameters" },
         { status: 400 }
       );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
     }
 
     const client = createS3Client({

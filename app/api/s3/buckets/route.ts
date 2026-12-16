@@ -8,6 +8,11 @@ import {
   type ListObjectsV2CommandOutput,
 } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
+import {
+  extractCredentialsFromRequest,
+  validateBucketName,
+  validateEndpointUrl,
+} from "@/lib/s3-security";
 
 /**
  * Creates an S3 client instance with the provided credentials
@@ -40,12 +45,8 @@ function createS3Client(credentials: {
  */
 export async function GET(request: Request) {
   try {
-    // Extract credentials from request headers
-    const { searchParams } = new URL(request.url);
-    const endpoint = searchParams.get("endpoint");
-    const region = searchParams.get("region");
-    const accessKeyId = searchParams.get("accessKeyId");
-    const secretAccessKey = searchParams.get("secretAccessKey");
+    const { endpoint, region, accessKeyId, secretAccessKey } =
+      extractCredentialsFromRequest(request);
 
     // Validate that all required credentials are provided
     if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
@@ -53,6 +54,11 @@ export async function GET(request: Request) {
         { error: "Missing required credentials" },
         { status: 400 }
       );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
     }
 
     // Create S3 client with provided credentials
@@ -110,6 +116,16 @@ export async function POST(request: Request) {
         { error: "Bucket name is required" },
         { status: 400 }
       );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const bucketCheck = validateBucketName(bucketName);
+    if (!bucketCheck.valid) {
+      return NextResponse.json({ error: bucketCheck.error }, { status: 400 });
     }
 
     const client = createS3Client({
@@ -174,6 +190,16 @@ export async function DELETE(request: Request) {
         { error: "Bucket name is required" },
         { status: 400 }
       );
+    }
+
+    const endpointCheck = validateEndpointUrl(endpoint);
+    if (!endpointCheck.valid) {
+      return NextResponse.json({ error: endpointCheck.error }, { status: 400 });
+    }
+
+    const bucketCheck = validateBucketName(bucketName);
+    if (!bucketCheck.valid) {
+      return NextResponse.json({ error: bucketCheck.error }, { status: 400 });
     }
 
     const client = createS3Client({
