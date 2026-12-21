@@ -40,6 +40,47 @@ After connecting:
 ![Bucket Selection UI]
 
 
+## 🔗 Public URL vs Presigned URL
+
+Repo ini memakai dua mekanisme akses objek S3 yang berbeda:
+
+### 1. URL Publik Permanen (dipakai frontend)
+
+Objek di-upload dengan **ACL `public-read`** (`app/api/s3/objects/route.ts`), sehingga bisa diakses langsung tanpa signature dan **tidak pernah expired**. URL dibuat dari pola endpoint publik di `getPublicUrl()` (`components/s3-manager.tsx`):
+
+```
+https://nos.jkt-1.neo.id/{bucket}/{encoded-key}
+```
+
+- ✅ Tidak pernah expired — aman di-embed di `<img>` atau dipakai sebagai URL produksi
+- ❌ Tidak bisa direvoke per-link (untuk memprivate-kan lagi, ubah ACL objeknya)
+
+Karena itu `obj.imgUrl` dan `obj.previewUrl` selalu berisi URL publik permanen, dan tombol **Copy URL** menghasilkan link yang bisa langsung dipakai di mana saja.
+
+### 2. Presigned URL (default S3 untuk objek privat)
+
+Secara default objek S3 bersifat **privat**. Akses sementara diberikan lewat presigned URL dengan signature HMAC dan parameter `X-Amz-Expires` (maksimal 7 hari):
+
+```
+https://bucket.s3.amazonaws.com/key?X-Amz-Algorithm=...&X-Amz-Expires=3600&X-Amz-Signature=...
+```
+
+- ✅ Lebih aman untuk konten sensitif
+- ❌ Setelah waktu habis → **403 Forbidden**, tidak cocok sebagai URL permanen
+
+### Perbandingan
+
+| | Publik `public-read` (repo ini) | Presigned URL |
+|---|---|---|
+| Kadaluarsa | Tidak ada | Ya (default/maks 7 hari) |
+| Signature | Tidak perlu | Wajib |
+| Cocok untuk | Aset publik (gambar, file statis) | Download privat sementara |
+| Kontrol akses | Via ACL objek | Via expiry + credentials |
+
+> ℹ️ Route presigned (`app/api/s3/presigned-url/route.ts`) masih dipertahankan untuk akses objek privat, tapi tidak dipanggil oleh frontend.
+
+---
+
 ## 🏷️ Rebranding Checklist
 
 When changing the brand name, update these files:
