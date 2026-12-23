@@ -1,10 +1,10 @@
 const MB = 1024 * 1024;
 
 export const UPLOAD_ACCEPT =
-  ".pdf,.mp3,.mp4,.jpg,.jpeg,.png,.webp,.gif,.svg,.txt,.md,.doc,.docx,.xls,.xlsx,.ppt,.pptx," +
+  ".pdf,.mp3,.mp4,.jpg,.jpeg,.png,.webp,.gif,.svg,.txt,.md,.json,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx," +
   "application/pdf,audio/mpeg,video/mp4," +
   "image/jpeg,image/png,image/webp,image/gif,image/svg+xml," +
-  "text/plain,text/markdown," +
+  "text/plain,text/markdown,application/json,text/csv," +
   "application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document," +
   "application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet," +
   "application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -28,6 +28,8 @@ const RULES: Rule[] = [
     maxSize: 50 * MB,
     defaultMimeType: "image/jpeg",
   },
+  { extensions: [".json"], mimeTypes: ["application/json", "text/json", "text/plain"], label: "JSON", maxSize: 10 * MB, defaultMimeType: "application/json" },
+  { extensions: [".csv"], mimeTypes: ["text/csv", "application/csv", "text/plain", "application/vnd.ms-excel"], label: "CSV", maxSize: 10 * MB, defaultMimeType: "text/csv" },
   { extensions: [".txt"], mimeTypes: ["text/plain"], label: "Text", maxSize: 10 * MB, defaultMimeType: "text/plain" },
   { extensions: [".md"], mimeTypes: ["text/markdown", "text/plain", "text/x-markdown"], label: "Markdown", maxSize: 10 * MB, defaultMimeType: "text/markdown" },
   {
@@ -77,6 +79,8 @@ function getMimeType(name: string, type: string, rule: Rule): string {
   if (lowerName.endsWith(".webp")) return "image/webp";
   if (lowerName.endsWith(".gif")) return "image/gif";
   if (lowerName.endsWith(".svg")) return "image/svg+xml";
+  if (lowerName.endsWith(".json")) return "application/json";
+  if (lowerName.endsWith(".csv")) return "text/csv";
   if (lowerName.endsWith(".txt")) return "text/plain";
   if (lowerName.endsWith(".md")) return "text/markdown";
   if (lowerName.endsWith(".doc")) return "application/msword";
@@ -98,7 +102,7 @@ export function validateUploadFile(file: { name: string; type: string; size: num
   if (!rule) {
     return {
       valid: false,
-      error: `${file.name} is not a supported file type. Allowed: PDF, MP3, MP4, Images, TXT, MD, DOC, DOCX, XLS, XLSX, PPT, PPTX.`,
+      error: `${file.name} is not a supported file type. Allowed: PDF, MP3, MP4, Images, TXT, MD, JSON, CSV, DOC, DOCX, XLS, XLSX, PPT, PPTX.`,
     };
   }
 
