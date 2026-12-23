@@ -18,6 +18,7 @@ import {
   deleteProfile,
   getActiveProfile,
   getProfiles,
+  importProfiles,
   saveProfile,
   setActiveProfileId,
 } from "@/lib/s3-storage";
@@ -320,6 +321,39 @@ export function S3Manager() {
         setSelectedBucket(undefined);
         setIsConnected(false);
       }
+    }
+  };
+
+  /**
+   * Imports saved CDN profiles and keeps the active connection in sync
+   */
+  const handleImportProfiles = (importedProfiles: S3Profile[]) => {
+    const previousActive = activeProfile;
+    const updatedProfiles = importProfiles(importedProfiles);
+    setProfiles(updatedProfiles);
+
+    const nextActive = getActiveProfile();
+    setActiveProfile(nextActive);
+
+    if (!nextActive) {
+      if (previousActive) {
+        resetBrowserState();
+        setSelectedBucket(undefined);
+        setIsConnected(false);
+      }
+      return;
+    }
+
+    const activeWasImported = importedProfiles.some(
+      (profile) => profile.id === nextActive.id
+    );
+    const activeIdChanged =
+      !previousActive || previousActive.id !== nextActive.id;
+
+    if (activeIdChanged || activeWasImported) {
+      resetBrowserState();
+      setSelectedBucket(nextActive.bucket);
+      setIsConnected(true);
     }
   };
 
@@ -893,6 +927,7 @@ export function S3Manager() {
               setFormMode("edit");
             }}
             onDeleteProfile={handleDeleteProfile}
+            onImportProfiles={handleImportProfiles}
           />
           <Button
             variant="ghost"

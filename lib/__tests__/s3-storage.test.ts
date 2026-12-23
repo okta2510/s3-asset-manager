@@ -5,6 +5,7 @@ import {
   getActiveProfile,
   setActiveProfileId,
   saveProfile,
+  importProfiles,
   deleteProfile,
   saveCredentials,
 } from "@/lib/s3-storage";
@@ -142,5 +143,61 @@ describe("multi-CDN profile storage", () => {
     expect(remaining).toHaveLength(1);
     expect(remaining[0].id).toBe("p1");
     expect(getActiveProfile()).toBeNull();
+  });
+
+  it("imports profiles by upserting IDs and refreshes the active profile", () => {
+    const neo: S3Profile = {
+      id: "p1",
+      name: "NEO CDN",
+      endpoint: "https://nos.jkt-1.neo.id",
+      region: "id-jkt",
+      accessKeyId: "k1",
+      secretAccessKey: "s1",
+    };
+    saveProfile(neo);
+    setActiveProfileId("p1");
+
+    const updated = importProfiles([
+      { ...neo, name: "NEO Updated", bucket: "media" },
+      {
+        ...neo,
+        id: "p2",
+        name: "Cloudflare R2",
+        endpoint: "https://account.r2.cloudflarestorage.com",
+        region: "auto",
+      },
+    ]);
+
+    expect(updated).toHaveLength(2);
+    expect(updated[0]).toMatchObject({ id: "p1", name: "NEO Updated" });
+    expect(getActiveProfile()).toMatchObject({
+      id: "p1",
+      name: "NEO Updated",
+      bucket: "media",
+    });
+  });
+
+  it("selects the first imported profile when no profile is active", () => {
+    const neo: S3Profile = {
+      id: "p1",
+      name: "NEO CDN",
+      endpoint: "https://nos.jkt-1.neo.id",
+      region: "id-jkt",
+      accessKeyId: "k1",
+      secretAccessKey: "s1",
+    };
+    saveProfile(neo);
+
+    importProfiles([
+      {
+        ...neo,
+        id: "p2",
+        name: "Cloudflare R2",
+        endpoint: "https://account.r2.cloudflarestorage.com",
+        region: "auto",
+      },
+    ]);
+
+    expect(getActiveProfile()?.id).toBe("p2");
   });
 });

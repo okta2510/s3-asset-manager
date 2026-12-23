@@ -1,4 +1,5 @@
 import type { S3Credentials, S3Profile } from "./types";
+import { mergeProfiles } from "./profile-transfer";
 
 /** Local storage key for legacy single S3 credentials */
 const STORAGE_KEY = "s3-credentials";
@@ -134,6 +135,37 @@ export function saveProfile(profile: S3Profile): S3Profile[] {
     localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(nextProfiles));
     if (getActiveProfileId() === profile.id) {
       saveCredentials(profile);
+    }
+  }
+
+  return nextProfiles;
+}
+
+/**
+ * Merges imported profiles by ID, persists them, and keeps the active profile in sync.
+ */
+export function importProfiles(importedProfiles: S3Profile[]): S3Profile[] {
+  const profiles = getProfiles();
+  const nextProfiles = mergeProfiles(profiles, importedProfiles);
+
+  if (typeof window !== "undefined") {
+    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(nextProfiles));
+
+    const activeId = getActiveProfileId();
+    const activeProfile = activeId
+      ? nextProfiles.find((p) => p.id === activeId) || null
+      : null;
+
+    if (activeProfile) {
+      saveCredentials(activeProfile);
+    } else if (importedProfiles.length > 0) {
+      const selected = nextProfiles.find(
+        (p) => p.id === importedProfiles[0].id
+      );
+      if (selected) {
+        localStorage.setItem(ACTIVE_PROFILE_KEY, selected.id);
+        saveCredentials(selected);
+      }
     }
   }
 

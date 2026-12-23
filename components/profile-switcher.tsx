@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,6 +21,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import type { S3Profile } from "@/lib/types";
 import {
+  MAX_PROFILE_IMPORT_BYTES,
+  parseProfileExport,
+  serializeProfileExport,
+} from "@/lib/profile-transfer";
+import {
   Server,
   ChevronDown,
   Check,
@@ -27,6 +33,9 @@ import {
   Settings2,
   Pencil,
   Trash2,
+  Download,
+  Upload,
+  Loader2,
 } from "lucide-react";
 
 interface ProfileSwitcherProps {
@@ -36,6 +45,7 @@ interface ProfileSwitcherProps {
   onAddProfile: () => void;
   onEditProfile: (profile: S3Profile) => void;
   onDeleteProfile: (profileId: string) => void;
+  onImportProfiles: (profiles: S3Profile[]) => void;
 }
 
 function getHostname(url: string): string {
@@ -57,8 +67,69 @@ export function ProfileSwitcher({
   onAddProfile,
   onEditProfile,
   onDeleteProfile,
+  onImportProfiles,
 }: ProfileSwitcherProps) {
   const [manageOpen, setManageOpen] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [transferMessage, setTransferMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExportProfiles = () => {
+    if (profiles.length === 0) return;
+
+    setTransferMessage(null);
+    const blob = new Blob([serializeProfileExport(profiles)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `cdn-profiles-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setTransferMessage({
+      type: "success",
+      text: `Exported ${profiles.length} profile${profiles.length === 1 ? "" : "s"}.`,
+    });
+  };
+
+  const handleImportFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setTransferMessage(null);
+    if (file.size > MAX_PROFILE_IMPORT_BYTES) {
+      setTransferMessage({
+        type: "error",
+        text: "Import file is too large (maximum 1 MB).",
+      });
+      return;
+    }
+
+    setIsImporting(true);
+    try {
+      const imported = parseProfileExport(await file.text());
+      onImportProfiles(imported);
+      setTransferMessage({
+        type: "success",
+        text: `Imported ${imported.length} profile${imported.length === 1 ? "" : "s"}.`,
+      });
+    } catch (error) {
+      setTransferMessage({
+        type: "error",
+        text:
+          error instanceof Error ? error.message : "Could not import profiles.",
+      });
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   return (
     <>
@@ -110,7 +181,10 @@ export function ProfileSwitcher({
             Add New CDN Profile
           </DropdownMenuItem>
           <DropdownMenuItem
-            onClick={() => setManageOpen(true)}
+            onClick={() => {
+              setTransferMessage(null);
+              setManageOpen(true);
+            }}
             className="cursor-pointer"
           >
             <Settings2 className="mr-2 h-4 w-4" />
@@ -119,7 +193,13 @@ export function ProfileSwitcher({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={manageOpen} onOpenChange={setManageOpen}>
+      <Dialog
+        open={manageOpen}
+        onOpenChange={(open) => {
+          setManageOpen(open);
+          if (!open) setTransferMessage(null);
+        }}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Manage CDN Profiles</DialogTitle>
@@ -207,17 +287,69 @@ export function ProfileSwitcher({
             )}
           </div>
 
-          <div className="flex justify-end border-t pt-3">
-            <Button
-              type="button"
-              onClick={() => {
-                setManageOpen(false);
-                onAddProfile();
-              }}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add New CDN Profile
-            </Button>
+          <div className="flex flex-col gap-3 border-t pt-3">
+            <p className="text-xs text-muted-foreground">
+              Exported JSON includes secret access keys in plain text. Store it
+              securely and delete it after import.
+            </p>
+            {transferMessage && (
+              <p
+                role={transferMessage.type === "error" ? "alert" : "status"}
+                className={
+                  transferMessage.type === "error"
+                    ? "text-xs text-destructive"
+                    : "text-xs text-green-600 dark:text-green-400"
+                }
+              >
+                {transferMessage.text}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportProfiles}
+                  disabled={profiles.length === 0}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Export JSON
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isImporting}
+                >
+                  {isImporting ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="mr-2 h-4 w-4" />
+                  )}
+                  Import JSON
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  aria-label="Import CDN profiles JSON file"
+                  onChange={handleImportFile}
+                />
+              </div>
+              <Button
+                type="button"
+                onClick={() => {
+                  setManageOpen(false);
+                  onAddProfile();
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Add New CDN Profile
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
